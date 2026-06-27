@@ -1,0 +1,506 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --canvas: #eceef2;
+    --surface: #ffffff;
+    --ink: #1d2230;
+    --muted: #717a8c;
+    --line: #e1e4ea;
+    --accent: #5b54e0;
+    --accent-soft: #ece9fc;
+    --slate: #94a3b8;
+    --amber: #f59e0b;
+    --emerald: #10b981;
+    --red: #ef4444;
+    --shadow: 0 1px 2px rgba(29,34,48,.06), 0 4px 14px rgba(29,34,48,.05);
+    --shadow-lift: 0 8px 28px rgba(29,34,48,.18);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--sans); background: var(--canvas); color: var(--ink); -webkit-font-smoothing: antialiased; min-height: 100vh; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 18px 70px; }
+
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+  .board-title { font-size: 24px; font-weight: 700; letter-spacing: -.02em; border: none; background: transparent; color: var(--ink); outline: none; padding: 2px 4px; border-radius: 6px; min-width: 100px; }
+  .board-title:focus { background: var(--surface); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .spacer { flex: 1; }
+
+  /* slider toggle */
+  .switch { position: relative; display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 4px; box-shadow: var(--shadow); }
+  .switch-pill { position: absolute; top: 4px; left: 4px; height: calc(100% - 8px); width: calc(50% - 4px); background: var(--accent); border-radius: 8px; transition: transform .22s cubic-bezier(.4,1.2,.5,1); }
+  .switch button { position: relative; z-index: 1; border: none; background: transparent; font-family: var(--sans); font-size: 13.5px; font-weight: 600; color: var(--muted); padding: 7px 18px; cursor: pointer; border-radius: 8px; transition: color .2s; }
+  .switch button.on { color: #fff; }
+
+  .btn { font-family: var(--sans); font-size: 13.5px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 9px 15px; border-radius: 9px; cursor: pointer; transition: transform .08s, box-shadow .15s, background .15s; }
+  .btn:hover { box-shadow: var(--shadow); }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: #4a43d4; }
+  .btn-ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn-ghost:hover { background: var(--surface); color: var(--ink); box-shadow: none; }
+
+  /* toolbar */
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 8px 12px; cursor: pointer; }
+
+  /* board */
+  .board { display: flex; gap: 16px; align-items: flex-start; overflow-x: auto; padding-bottom: 10px; }
+  .column { background: var(--surface); border-radius: 12px; width: 300px; min-width: 300px; flex-shrink: 0; border: 1px solid var(--line); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+  .col-accent { height: 4px; width: 100%; }
+  .col-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+  .col-name { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; flex: 1; }
+  .count { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--canvas); padding: 2px 8px; border-radius: 20px; font-weight: 600; }
+  .cards { padding: 4px 10px 6px; min-height: 14px; flex: 1; }
+  .cards.drag-over { background: var(--accent-soft); }
+  .add-card { width: 100%; text-align: left; color: var(--muted); font-size: 13px; font-weight: 600; padding: 8px 11px; border: none; background: transparent; cursor: pointer; border-radius: 8px; }
+  .add-card:hover { background: var(--canvas); color: var(--ink); }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 10px 11px; margin-bottom: 8px; cursor: grab; box-shadow: var(--shadow); transition: box-shadow .15s, transform .08s, opacity .15s; }
+  .card:hover { box-shadow: var(--shadow-lift); }
+  .card.dragging { opacity: .5; cursor: grabbing; transform: rotate(2deg); }
+  .card.overdue { border-color: #f7b6b6; }
+  .card-prio { width: 100%; height: 3px; border-radius: 2px; margin-bottom: 8px; }
+  .card-title { font-size: 14px; font-weight: 500; line-height: 1.4; word-break: break-word; }
+  .card-desc { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+  .card-foot { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+  .due { font-family: var(--mono); font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 20px; background: var(--canvas); color: var(--muted); }
+  .due.warn { background: #fef3e2; color: #b8740c; }
+  .due.late { background: #fde7e7; color: #c0312f; }
+  .due.ok { background: #e7f6ef; color: #0a8f63; }
+  .card-tools { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+  .card:hover .card-tools { opacity: 1; }
+  .mini { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; padding: 3px 5px; border-radius: 5px; }
+  .mini:hover { background: var(--canvas); color: var(--ink); }
+  .empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 16px 8px; border: 1px dashed var(--line); border-radius: 9px; margin-bottom: 8px; }
+
+  /* dashboard */
+  .dash { display: grid; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); }
+  .kpi .k-num { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+  .kpi .k-lbl { font-size: 12px; color: var(--muted); margin-top: 6px; font-weight: 600; }
+  .kpi .k-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; box-shadow: var(--shadow); }
+  .panel h3 { font-size: 14px; margin-bottom: 14px; letter-spacing: -.01em; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .progress-wrap { display: flex; align-items: center; gap: 16px; }
+  .ring { --p: 0; width: 92px; height: 92px; border-radius: 50%; flex-shrink: 0;
+    background: conic-gradient(var(--emerald) calc(var(--p)*1%), var(--canvas) 0); display: grid; place-items: center; }
+  .ring::after { content: ""; width: 70px; height: 70px; background: var(--surface); border-radius: 50%; grid-area: 1/1; }
+  .ring .ring-num { grid-area: 1/1; z-index: 1; font-size: 20px; font-weight: 700; }
+  .legend { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+  .legend b { color: var(--ink); }
+
+  .month-row { display: grid; grid-template-columns: 44px 1fr 36px; align-items: center; gap: 10px; margin-bottom: 9px; }
+  .month-lbl { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .bar { height: 18px; border-radius: 5px; background: var(--canvas); overflow: hidden; display: flex; }
+  .bar span { height: 100%; }
+  .month-tot { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; }
+
+  .list-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .list-item:last-child { border-bottom: none; }
+  .li-due { font-family: var(--mono); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 20px; margin-left: auto; white-space: nowrap; }
+  .dash-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+  /* modal */
+  .overlay { position: fixed; inset: 0; background: rgba(29,34,48,.45); display: none; align-items: center; justify-content: center; padding: 18px; z-index: 50; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--surface); border-radius: 14px; padding: 22px; width: 100%; max-width: 440px; box-shadow: var(--shadow-lift); max-height: 92vh; overflow-y: auto; }
+  .modal h3 { font-size: 17px; margin-bottom: 16px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .04em; }
+  .field input, .field textarea, .field select { width: 100%; font-family: var(--sans); font-size: 14px; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; outline: none; resize: vertical; background: var(--surface); }
+  .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .opt-row { display: flex; gap: 8px; }
+  .opt { flex: 1; text-align: center; font-size: 12.5px; font-weight: 600; padding: 9px 4px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .opt.active { border-color: var(--ink); background: var(--canvas); }
+  .modal-foot { display: flex; gap: 10px; margin-top: 6px; }
+  .modal-foot .btn { flex: 1; }
+  .loading { text-align: center; padding: 60px; color: var(--muted); font-family: var(--mono); }
+</style>
+
+<div class="wrap">
+  <header>
+    <input class="board-title" id="boardTitle" value="Мои задачи" maxlength="40" aria-label="Название">
+    <span class="spacer"></span>
+    <div class="switch" id="switch">
+      <div class="switch-pill" id="pill"></div>
+      <button class="on" data-v="board">Доска</button>
+      <button data-v="dashboard">Дашборд</button>
+    </div>
+  </header>
+
+  <div class="toolbar" id="toolbar">
+    <button class="btn btn-primary" id="addBtn">+ Новая задача</button>
+    <select class="filter" id="periodFilter">
+      <option value="all">Все сроки</option>
+      <option value="overdue">Просроченные</option>
+      <option value="week">Ближайшие 7 дней</option>
+      <option value="month">До конца месяца</option>
+      <option value="year">До конца года</option>
+    </select>
+    <span class="spacer"></span>
+    <button class="btn btn-ghost" id="resetBtn">Сброс</button>
+  </div>
+
+  <div id="root" class="loading">Загрузка…</div>
+</div>
+
+<!-- modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3 id="modalTitle">Новая задача</h3>
+    <div class="field"><label>Название</label><input id="mTitle" placeholder="Что нужно сделать?" maxlength="120"></div>
+    <div class="field"><label>Описание (необязательно)</label><textarea id="mDesc" rows="2" placeholder="Детали, контекст…" maxlength="500"></textarea></div>
+    <div class="field"><label>Срок</label><input type="date" id="mDeadline"></div>
+    <div class="field"><label>Статус</label>
+      <div class="opt-row" id="statusRow">
+        <div class="opt" data-s="not_started">Не начата</div>
+        <div class="opt" data-s="in_progress">В работе</div>
+        <div class="opt" data-s="done">Готова</div>
+      </div>
+    </div>
+    <div class="field"><label>Приоритет</label>
+      <div class="opt-row" id="prioRow">
+        <div class="opt" data-p="none">обычный</div>
+        <div class="opt" data-p="med">важный</div>
+        <div class="opt" data-p="high">срочный</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="mCancel">Отмена</button>
+      <button class="btn btn-primary" id="mSave">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STATUSES = [
+  { id: "not_started", name: "Не начата", color: "#94a3b8" },
+  { id: "in_progress", name: "В работе",  color: "#f59e0b" },
+  { id: "done",        name: "Готова",    color: "#10b981" },
+];
+const PRIO = { none: "transparent", med: "#f59e0b", high: "#ef4444" };
+const MONTHS = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+let board = null, view = "board", filter = "all";
+let editing = null, pendingStatus = "not_started", pendingPrio = "none";
+
+const $ = s => document.querySelector(s);
+const root = $("#root");
+const DEFAULT = () => ({ title: "Мои задачи", tasks: [] });
+
+/* storage — работает и в Claude, и на любом сервере (localStorage) */
+const KEY = "task-tracker";
+async function load() {
+  try { if (window.storage) { const r = await window.storage.get(KEY); if (r && r.value) return JSON.parse(r.value); } } catch (e) {}
+  try { const ls = localStorage.getItem(KEY); if (ls) return JSON.parse(ls); } catch (e) {}
+  return DEFAULT();
+}
+let st; function save() { clearTimeout(st); st = setTimeout(async () => {
+  try { if (window.storage) { await window.storage.set(KEY, JSON.stringify(board)); return; } } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(board)); } catch (e) {}
+}, 250); }
+
+/* date helpers */
+function todayISO() { const d = new Date(); d.setHours(0,0,0,0); return iso(d); }
+function iso(d) { return d.toISOString().slice(0,10); }
+function parse(s) { const [y,m,dd] = s.split("-").map(Number); return new Date(y, m-1, dd); }
+function daysFromToday(s) { if (!s) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.round((parse(s) - t) / 86400000); }
+function fmtShort(s) { const d = parse(s); return d.getDate() + " " + MONTHS[d.getMonth()]; }
+
+function dueMeta(task) {
+  if (!task.deadline) return null;
+  const d = daysFromToday(task.deadline);
+  if (task.status === "done") {
+    const late = task.doneDate && parse(task.doneDate) > parse(task.deadline);
+    return { cls: late ? "late" : "ok", text: late ? "сдано с опозданием" : "сдано в срок" };
+  }
+  if (d < 0) return { cls: "late", text: "просрочено на " + Math.abs(d) + " " + plural(Math.abs(d), ["день","дня","дней"]) };
+  if (d === 0) return { cls: "warn", text: "сегодня" };
+  if (d === 1) return { cls: "warn", text: "завтра" };
+  if (d <= 3) return { cls: "warn", text: "через " + d + " " + plural(d, ["день","дня","дней"]) };
+  return { cls: "", text: fmtShort(task.deadline) };
+}
+function isOverdue(t) { return t.status !== "done" && t.deadline && daysFromToday(t.deadline) < 0; }
+
+function passFilter(t) {
+  if (filter === "all") return true;
+  if (filter === "overdue") return isOverdue(t);
+  const d = daysFromToday(t.deadline);
+  if (t.status === "done") return false;
+  if (d === null) return false;
+  if (filter === "week") return d >= 0 && d <= 7;
+  if (filter === "month") { const e = new Date(); const end = new Date(e.getFullYear(), e.getMonth()+1, 0); return parse(t.deadline) <= end && d >= -3650; }
+  if (filter === "year") { const y = new Date().getFullYear(); return parse(t.deadline).getFullYear() <= y; }
+  return true;
+}
+
+/* ---------- render switch ---------- */
+function render() {
+  $("#boardTitle").value = board.title;
+  $("#pill").style.transform = view === "dashboard" ? "translateX(100%)" : "translateX(0)";
+  document.querySelectorAll("#switch button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+  $("#toolbar").style.display = view === "board" ? "flex" : "none";
+  root.className = "";
+  view === "board" ? renderBoard() : renderDash();
+}
+
+/* ---------- board ---------- */
+function renderBoard() {
+  const wrap = document.createElement("div"); wrap.className = "board";
+  STATUSES.forEach(stt => {
+    const tasks = board.tasks.filter(t => t.status === stt.id && passFilter(t));
+    const col = document.createElement("div"); col.className = "column";
+    col.innerHTML = `
+      <div class="col-accent" style="background:${stt.color}"></div>
+      <div class="col-head"><span class="col-name">${stt.name}</span><span class="count">${tasks.length}</span></div>
+      <div class="cards" data-col="${stt.id}"></div>
+      <button class="add-card">+ Задача</button>`;
+    col.querySelector(".add-card").addEventListener("click", () => openModal(null, stt.id));
+    const cardsEl = col.querySelector(".cards");
+    if (!tasks.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = filter === "all" ? "Пусто" : "Нет задач по фильтру"; cardsEl.appendChild(e); }
+    tasks.forEach(t => cardsEl.appendChild(buildCard(t)));
+    setupDrop(cardsEl, stt.id);
+    wrap.appendChild(col);
+  });
+  root.innerHTML = ""; root.appendChild(wrap);
+}
+
+function buildCard(t) {
+  const el = document.createElement("div"); el.className = "card" + (isOverdue(t) ? " overdue" : "");
+  el.draggable = true; el.dataset.card = t.id;
+  const prio = t.prio && t.prio !== "none" ? `<div class="card-prio" style="background:${PRIO[t.prio]}"></div>` : "";
+  const dm = dueMeta(t);
+  const due = dm ? `<span class="due ${dm.cls}">${dm.text}</span>` : "";
+  el.innerHTML = `${prio}
+    <div class="card-title">${esc(t.title)}</div>
+    ${t.desc ? `<div class="card-desc">${esc(t.desc)}</div>` : ""}
+    <div class="card-foot">${due}
+      <span class="card-tools">
+        <button class="mini" data-a="edit" title="Изменить">✎</button>
+        <button class="mini" data-a="del" title="Удалить">🗑</button>
+      </span></div>`;
+  el.querySelector('[data-a="edit"]').addEventListener("click", () => openModal(t.id));
+  el.querySelector('[data-a="del"]').addEventListener("click", () => { board.tasks = board.tasks.filter(x => x.id !== t.id); save(); render(); });
+  el.addEventListener("dragstart", () => el.classList.add("dragging"));
+  el.addEventListener("dragend", () => el.classList.remove("dragging"));
+  return el;
+}
+
+function setupDrop(cardsEl, statusId) {
+  cardsEl.addEventListener("dragover", e => {
+    e.preventDefault(); cardsEl.classList.add("drag-over");
+    const after = afterEl(cardsEl, e.clientY);
+    const dragging = document.querySelector(".dragging"); if (!dragging) return;
+    after == null ? cardsEl.appendChild(dragging) : cardsEl.insertBefore(dragging, after);
+  });
+  cardsEl.addEventListener("dragleave", () => cardsEl.classList.remove("drag-over"));
+  cardsEl.addEventListener("drop", e => {
+    e.preventDefault(); cardsEl.classList.remove("drag-over");
+    const id = document.querySelector(".dragging")?.dataset.card; if (!id) return;
+    const task = board.tasks.find(t => t.id === id);
+    const wasDone = task.status === "done";
+    task.status = statusId;
+    if (statusId === "done" && !wasDone) task.doneDate = todayISO();
+    if (statusId !== "done") delete task.doneDate;
+    const orderedIds = [...cardsEl.querySelectorAll(".card")].map(n => n.dataset.card);
+    applyOrder(statusId, orderedIds);
+    save(); render();
+  });
+}
+function applyOrder(statusId, ids) {
+  const colTasks = ids.map(id => board.tasks.find(t => t.id === id)).filter(Boolean);
+  const rest = board.tasks.filter(t => t.status !== statusId);
+  let before = 0; const firstIdx = board.tasks.findIndex(t => t.status === statusId);
+  for (let i = 0; i < firstIdx; i++) if (board.tasks[i].status !== statusId) before++;
+  const out = [...rest]; out.splice(Math.max(before,0), 0, ...colTasks); board.tasks = out;
+}
+function afterEl(c, y) {
+  const els = [...c.querySelectorAll(".card:not(.dragging)")];
+  let best = { o: -Infinity, el: null };
+  for (const el of els) { const b = el.getBoundingClientRect(); const o = y - b.top - b.height/2; if (o < 0 && o > best.o) best = { o, el }; }
+  return best.el;
+}
+
+/* ---------- dashboard ---------- */
+function renderDash() {
+  const T = board.tasks;
+  const total = T.length;
+  const done = T.filter(t => t.status === "done").length;
+  const prog = T.filter(t => t.status === "in_progress").length;
+  const todo = T.filter(t => t.status === "not_started").length;
+  const overdue = T.filter(isOverdue).length;
+  const rate = total ? Math.round(done / total * 100) : 0;
+  const doneTasks = T.filter(t => t.status === "done" && t.deadline && t.doneDate);
+  const onTime = doneTasks.filter(t => parse(t.doneDate) <= parse(t.deadline)).length;
+  const late = doneTasks.length - onTime;
+
+  const d = document.createElement("div"); d.className = "dash";
+
+  // KPIs
+  const kpis = document.createElement("div"); kpis.className = "kpis";
+  kpis.innerHTML = `
+    ${kpi(total, "Всего задач", "#5b54e0")}
+    ${kpi(todo, "Не начато", "#94a3b8")}
+    ${kpi(prog, "В работе", "#f59e0b")}
+    ${kpi(done, "Готово", "#10b981")}
+    ${kpi(overdue, "Просрочено", "#ef4444")}`;
+  d.appendChild(kpis);
+
+  // progress + on-time
+  const row = document.createElement("div"); row.className = "grid2";
+  row.innerHTML = `
+    <div class="panel"><h3>Прогресс по задачам</h3>
+      <div class="progress-wrap">
+        <div class="ring" style="--p:${rate}"><span class="ring-num">${rate}%</span></div>
+        <div class="legend">
+          <div><span class="k-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;margin-right:6px"></span><b>${done}</b> готово из ${total}</div>
+          <div style="margin-top:4px">Осталось <b>${todo + prog}</b> ${plural(todo+prog,["задача","задачи","задач"])}</div>
+        </div>
+      </div></div>
+    <div class="panel"><h3>Соблюдение сроков</h3>
+      ${doneTasks.length ? `
+      <div class="legend" style="font-size:13px">
+        <div style="margin-bottom:8px"><b style="font-size:22px">${onTime}</b> в срок · <b style="font-size:22px;color:#c0312f">${late}</b> с опозданием</div>
+        ${segBar(onTime, late)}
+      </div>` : `<div class="dash-empty">Пока нет завершённых задач со сроком.</div>`}
+    </div>`;
+  d.appendChild(row);
+
+  // by month
+  const monthPanel = document.createElement("div"); monthPanel.className = "panel";
+  monthPanel.innerHTML = `<h3>Задачи по срокам до конца года</h3>` + buildMonthChart(T);
+  d.appendChild(monthPanel);
+
+  // lists
+  const lists = document.createElement("div"); lists.className = "grid2";
+  lists.appendChild(overduePanel(T));
+  lists.appendChild(upcomingPanel(T));
+  d.appendChild(lists);
+
+  root.innerHTML = ""; root.appendChild(d);
+}
+function kpi(n, lbl, color) { return `<div class="kpi"><div class="k-num" style="color:${color}">${n}</div><div class="k-lbl">${lbl}</div></div>`; }
+function segBar(a, b) {
+  const tot = a + b || 1;
+  return `<div class="bar" style="height:14px"><span style="width:${a/tot*100}%;background:#10b981"></span><span style="width:${b/tot*100}%;background:#ef4444"></span></div>`;
+}
+function buildMonthChart(T) {
+  const now = new Date(); const y = now.getFullYear();
+  let html = ""; let max = 1;
+  const buckets = [];
+  for (let m = now.getMonth(); m < 12; m++) {
+    const inM = T.filter(t => t.deadline && parse(t.deadline).getFullYear() === y && parse(t.deadline).getMonth() === m);
+    const o = { m, todo: 0, prog: 0, done: 0 };
+    inM.forEach(t => { o[t.status === "done" ? "done" : t.status === "in_progress" ? "prog" : "todo"]++; });
+    o.total = inM.length; max = Math.max(max, o.total); buckets.push(o);
+  }
+  const noDate = T.filter(t => !t.deadline).length;
+  if (!buckets.some(b => b.total) && !noDate) return `<div class="dash-empty">Добавь задачам сроки — и здесь появится распределение по месяцам.</div>`;
+  buckets.forEach(b => {
+    const w = s => (b.total ? s / max * 100 : 0);
+    html += `<div class="month-row">
+      <span class="month-lbl">${MONTHS[b.m]}</span>
+      <div class="bar">
+        <span style="width:${w(b.todo)}%;background:#94a3b8"></span>
+        <span style="width:${w(b.prog)}%;background:#f59e0b"></span>
+        <span style="width:${w(b.done)}%;background:#10b981"></span>
+      </div>
+      <span class="month-tot">${b.total || ""}</span></div>`;
+  });
+  if (noDate) html += `<div class="month-row"><span class="month-lbl" style="text-transform:none">без срока</span><div class="bar"><span style="width:${noDate/max*100}%;background:#d4d8e0"></span></div><span class="month-tot">${noDate}</span></div>`;
+  html += `<div class="legend" style="margin-top:10px;font-size:11.5px">
+    <span class="k-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;margin:0 5px 0 0"></span>не начата
+    <span class="k-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin:0 5px 0 14px"></span>в работе
+    <span class="k-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;margin:0 5px 0 14px"></span>готова</div>`;
+  return html;
+}
+function overduePanel(T) {
+  const p = document.createElement("div"); p.className = "panel";
+  const items = T.filter(isOverdue).sort((a,b) => parse(a.deadline) - parse(b.deadline));
+  p.innerHTML = `<h3>Просрочено (${items.length})</h3>`;
+  if (!items.length) { p.innerHTML += `<div class="dash-empty">Просроченных задач нет. 👌</div>`; return p; }
+  items.slice(0, 8).forEach(t => {
+    const d = Math.abs(daysFromToday(t.deadline));
+    p.innerHTML += `<div class="list-item"><span>${esc(t.title)}</span><span class="li-due" style="background:#fde7e7;color:#c0312f">−${d} ${plural(d,["дн","дн","дн"])}</span></div>`;
+  });
+  return p;
+}
+function upcomingPanel(T) {
+  const p = document.createElement("div"); p.className = "panel";
+  const items = T.filter(t => t.status !== "done" && t.deadline && daysFromToday(t.deadline) >= 0 && daysFromToday(t.deadline) <= 7)
+    .sort((a,b) => parse(a.deadline) - parse(b.deadline));
+  p.innerHTML = `<h3>Ближайшие 7 дней (${items.length})</h3>`;
+  if (!items.length) { p.innerHTML += `<div class="dash-empty">На ближайшую неделю задач со сроком нет.</div>`; return p; }
+  items.slice(0, 8).forEach(t => {
+    const d = daysFromToday(t.deadline);
+    const lbl = d === 0 ? "сегодня" : d === 1 ? "завтра" : "через " + d + " дн";
+    p.innerHTML += `<div class="list-item"><span>${esc(t.title)}</span><span class="li-due" style="background:#fef3e2;color:#b8740c">${lbl}</span></div>`;
+  });
+  return p;
+}
+
+/* ---------- modal ---------- */
+function openModal(taskId, presetStatus) {
+  editing = taskId || null;
+  const t = taskId ? board.tasks.find(x => x.id === taskId) : null;
+  $("#modalTitle").textContent = t ? "Изменить задачу" : "Новая задача";
+  $("#mTitle").value = t ? t.title : "";
+  $("#mDesc").value = t ? t.desc || "" : "";
+  $("#mDeadline").value = t ? t.deadline || "" : "";
+  $("#mDeadline").min = todayISO();
+  $("#mDeadline").max = new Date().getFullYear() + "-12-31";
+  pendingStatus = t ? t.status : (presetStatus || "not_started");
+  pendingPrio = t ? (t.prio || "none") : "none";
+  syncOpts();
+  $("#overlay").classList.add("show");
+  setTimeout(() => $("#mTitle").focus(), 30);
+}
+function syncOpts() {
+  document.querySelectorAll("#statusRow .opt").forEach(o => o.classList.toggle("active", o.dataset.s === pendingStatus));
+  document.querySelectorAll("#prioRow .opt").forEach(o => o.classList.toggle("active", o.dataset.p === pendingPrio));
+}
+function closeModal() { $("#overlay").classList.remove("show"); }
+function saveModal() {
+  const title = $("#mTitle").value.trim(); if (!title) { $("#mTitle").focus(); return; }
+  const desc = $("#mDesc").value.trim(); const deadline = $("#mDeadline").value || "";
+  if (editing) {
+    const t = board.tasks.find(x => x.id === editing);
+    const wasDone = t.status === "done";
+    t.title = title; t.desc = desc; t.deadline = deadline; t.status = pendingStatus; t.prio = pendingPrio;
+    if (pendingStatus === "done" && !wasDone) t.doneDate = todayISO();
+    if (pendingStatus !== "done") delete t.doneDate;
+  } else {
+    const t = { id: uid(), title, desc, deadline, status: pendingStatus, prio: pendingPrio, created: todayISO() };
+    if (pendingStatus === "done") t.doneDate = todayISO();
+    board.tasks.push(t);
+  }
+  save(); closeModal(); render();
+}
+
+/* helpers */
+function esc(s) { return (s || "").replace(/[&<>"]/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[m])); }
+function plural(n, f) { n = Math.abs(n) % 100; const n1 = n % 10; if (n > 10 && n < 20) return f[2]; if (n1 > 1 && n1 < 5) return f[1]; if (n1 === 1) return f[0]; return f[2]; }
+
+/* wire */
+$("#switch").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; render(); });
+$("#boardTitle").addEventListener("change", e => { board.title = e.target.value.trim() || "Мои задачи"; save(); });
+$("#addBtn").addEventListener("click", () => openModal(null));
+$("#periodFilter").addEventListener("change", e => { filter = e.target.value; render(); });
+$("#resetBtn").addEventListener("click", () => { if (confirm("Удалить все задачи?")) { board = DEFAULT(); save(); render(); } });
+$("#mSave").addEventListener("click", saveModal);
+$("#mCancel").addEventListener("click", closeModal);
+$("#overlay").addEventListener("click", e => { if (e.target.id === "overlay") closeModal(); });
+$("#mTitle").addEventListener("keydown", e => { if (e.key === "Enter") saveModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+$("#statusRow").addEventListener("click", e => { const o = e.target.closest(".opt"); if (o) { pendingStatus = o.dataset.s; syncOpts(); } });
+$("#prioRow").addEventListener("click", e => { const o = e.target.closest(".opt"); if (o) { pendingPrio = o.dataset.p; syncOpts(); } });
+
+(async () => { board = await load(); render(); })();
+</script>
